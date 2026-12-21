@@ -20,3 +20,8 @@ tests/              pytest
 .\.venv\Scripts\python scripts\load_index.py    # embed the chunks and load them into S3 Vectors
 .\.venv\Scripts\python scripts\search.py "Which counterparties must clear OTC derivatives?"
 ```
+
+## Ask a question
+```powershell
+.\.venv\Scripts\python scripts\ask.py "Which counterparties must clear OTC derivatives under EMIR?"
+```
