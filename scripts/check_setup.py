@@ -1,4 +1,4 @@
-"""Day 1 check: AWS credentials, region, and Bedrock model access.
+"""Setup check: AWS credentials, region, and Bedrock model access.
 
 Run:  python scripts/check_setup.py
 Cost: one tiny embedding call and one short answer-model call (well under $0.01).
