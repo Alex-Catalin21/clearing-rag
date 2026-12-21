@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# secrets and local config
+.env
+.aws/
+*.pem
+
+# large or generated data (keep folder structure)
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+runs/
+logs/
