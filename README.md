@@ -17,4 +17,6 @@ tests/              pytest
 ```powershell
 .\.venv\Scripts\python scripts\ingest_emir.py   # download EMIR, write one record per paragraph
 .\.venv\Scripts\python scripts\chunk_emir.py    # split into chunks of at most 300 words
+.\.venv\Scripts\python scripts\load_index.py    # embed the chunks and load them into S3 Vectors
+.\.venv\Scripts\python scripts\search.py "Which counterparties must clear OTC derivatives?"
 ```
