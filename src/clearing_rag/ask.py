@@ -3,6 +3,9 @@
 The model cites sources by number, e.g. [2]. The code turns numbers into article names, so
 a citation always points to text that was retrieved. A number that matches no source is
 removed from the answer and reported in `invalid_citations`.
+
+It refuses in two cases: the model says the sources don't contain the answer, or it answers
+without a single valid citation.
 """
 
 import re
@@ -16,10 +19,19 @@ TOP_K = 5
 MAX_TOKENS = 700
 MARKER = re.compile(r"\s*\[(?:sources? )?(\d+(?:\s*,\s*\d+)*)\]", re.IGNORECASE)
 
-SYSTEM = """You answer questions about EMIR, Regulation (EU) No 648/2012.
+NOT_FOUND = "NOT_FOUND"
+REFUSAL = "I can't answer that from the EMIR text I found."
 
-Rules:
-- Use only the numbered sources in the user message. Do not use outside knowledge.
+SYSTEM = f"""You answer questions about EMIR, Regulation (EU) No 648/2012.
+
+First decide whether the numbered sources in the user message state the answer. Sources \
+that only mention the topic, or use a term without defining it, do not state the answer. \
+Knowing the answer yourself does not count.
+
+If the sources do not state the answer, reply with exactly {NOT_FOUND} and nothing else.
+
+Otherwise answer, following these rules:
+- Use only the sources. Do not use outside knowledge.
 - After each statement, cite the source it comes from by number in square brackets, like [1] \
 or [1, 3]. Every statement needs a citation.
 - Keep the conditions, exceptions, thresholds and deadlines that matter for the question.
@@ -28,6 +40,7 @@ or [1, 3]. Every statement needs a citation.
 
 class Answer(BaseModel):
     question: str
+    refused: bool
     text: str  # with article names as citations, e.g. "... [Article 4(1)]"
     citations: list[str]  # articles cited, in order of first use
     invalid_citations: list[int]  # source numbers the model made up
@@ -76,8 +89,12 @@ def ask(question: str, top_k: int = TOP_K) -> Answer:
     )
     raw = "".join(block.get("text", "") for block in resp["output"]["message"]["content"])
     text, citations, invalid = resolve_citations(raw, hits)
+    refused = NOT_FOUND in raw or not citations
+    if refused:
+        text, citations = REFUSAL, []
     return Answer(
         question=question,
+        refused=refused,
         text=text,
         citations=citations,
         invalid_citations=invalid,

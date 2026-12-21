@@ -49,26 +49,55 @@ def test_citations_only_point_to_retrieved_articles(raw, text, citations, invali
     assert ask_module.resolve_citations(raw, HITS) == (text, citations, invalid)
 
 
-def test_ask_sends_the_sources_and_returns_a_cited_answer(monkeypatch):
-    sent = {}
+@pytest.fixture
+def fake_model(monkeypatch):
+    """Make the model return a fixed reply. Returns what was sent to it."""
 
-    class FakeClient:
-        def converse(self, **kwargs):
-            sent.update(kwargs)
-            return {
-                "output": {"message": {"content": [{"text": "They must clear [2]."}]}},
-                "usage": {"inputTokens": 100, "outputTokens": 10},
-                "metrics": {"latencyMs": 300},
-                "stopReason": "end_turn",
-            }
+    def set_reply(reply: str) -> dict:
+        sent = {}
 
-    monkeypatch.setattr(ask_module, "search", lambda question, top_k: HITS[:top_k])
-    monkeypatch.setattr(ask_module, "aws_client", lambda service: FakeClient())
+        class FakeClient:
+            def converse(self, **kwargs):
+                sent.update(kwargs)
+                return {
+                    "output": {"message": {"content": [{"text": reply}]}},
+                    "usage": {"inputTokens": 100, "outputTokens": 10},
+                    "metrics": {"latencyMs": 300},
+                    "stopReason": "end_turn",
+                }
+
+        monkeypatch.setattr(ask_module, "search", lambda question, top_k: HITS[:top_k])
+        monkeypatch.setattr(ask_module, "aws_client", lambda service: FakeClient())
+        return sent
+
+    return set_reply
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "NOT_FOUND",
+        "NOT_FOUND. The sources only mention margins [1].",
+        "A CCP stands between buyer and seller.",  # no citation at all
+        "A CCP stands between buyer and seller [9].",  # only a made-up citation
+    ],
+)
+def test_ask_refuses_without_support(fake_model, reply):
+    fake_model(reply)
+    answer = ask_module.ask("What is a CCP?")
+    assert answer.refused
+    assert answer.text == ask_module.REFUSAL
+    assert answer.citations == []
+
+
+def test_ask_sends_the_sources_and_returns_a_cited_answer(fake_model):
+    sent = fake_model("They must clear [2].")
     answer = ask_module.ask("Who must clear?", top_k=2)
 
     prompt = sent["messages"][0]["content"][0]["text"]
     assert '<source number="2">\nText of Article 10(1)\n</source>' in prompt
     assert prompt.endswith("Question: Who must clear?")
+    assert not answer.refused
     assert answer.text == "They must clear [Article 10(1)]."
     assert answer.citations == ["Article 10(1)"]
     assert len(answer.hits) == 2
